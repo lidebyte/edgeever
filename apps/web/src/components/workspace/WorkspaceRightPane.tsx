@@ -221,7 +221,6 @@ export const WorkspaceRightPane = ({
       moveTargetNotebookId={selection.selectionMoveTargetNotebookId}
       moveTitle={selectionActions.selectionMoveTitle}
       onClearSelection={selection.clearMemoSelection}
-      onCopyIds={selectionActions.handleCopySelectedMemoIds}
       onDelete={selectionActions.handleDeleteSelectedMemos}
       onExport={selectionActions.handleExportSelectedMemos}
       onMerge={selectionActions.handleMerge}

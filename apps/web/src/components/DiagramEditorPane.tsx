@@ -196,6 +196,8 @@ export const DiagramEditorPane = ({
     writeAiSidebarOpen(open);
   }, []);
   const handledAiAssistantOpenTokenRef = useRef(aiAssistantOpenToken);
+  const [memoIdCopyNotice, setMemoIdCopyNotice] = useState<"copied" | "error" | null>(null);
+  const memoIdCopyTimerRef = useRef<number | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [mobileNotebookSheetOpen, setMobileNotebookSheetOpen] = useState(false);
   const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLDivElement | null>(null);
@@ -262,9 +264,12 @@ export const DiagramEditorPane = ({
     if (graph && pending.restoreHistory) graph.enableHistory();
   }, []);
 
+  useEffect(() => () => {
+    if (memoIdCopyTimerRef.current !== null) window.clearTimeout(memoIdCopyTimerRef.current);
+  }, []);
+
   const {
     save,
-    memoIdCopyNotice,
     handleCopyMemoId,
     handleSaveAsTemplate,
     handleNotebookChange,
@@ -301,6 +306,7 @@ export const DiagramEditorPane = ({
     structureRef,
     savedSnapshotRef,
     deferredMemoBaselineRef,
+    memoIdCopyTimerRef,
     resizeUndoGraphRef,
     flowQuickCreateRef,
     nodeEditorRef,
@@ -328,6 +334,7 @@ export const DiagramEditorPane = ({
     setStructure,
     setHistoryOpen,
     setShareOpen,
+    setMemoIdCopyNotice,
     setOutlineDraft,
     setGraphReloadVersion,
     setMemoReconcileVersion,

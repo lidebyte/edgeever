@@ -12,7 +12,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import { FilePlus2, FileUp, RotateCcw } from "lucide-react";
-import { getMemoDisplayTitle } from "@edgeever/shared";
 import type {
   MemoSummary,
   Notebook,
@@ -21,6 +20,7 @@ import type {
 } from "@edgeever/shared";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { isLocalMemoId } from "@/lib/local-mirror";
 import { memoShareQueryKey } from "@/lib/memo-share-query";
 import {
@@ -46,7 +46,6 @@ import {
   type MemoWeChatCopyResult,
 } from "@/lib/app-helpers";
 import { ClipboardCopyNotice } from "./ClipboardCopyNotice";
-import { useIdCopyNotice } from "./useIdCopyNotice";
 import { MemoCard } from "./MemoCard";
 import { MemoListContextMenu } from "./memo-list/MemoListContextMenu";
 import { MemoListHeader } from "./memo-list/MemoListHeader";
@@ -129,7 +128,6 @@ export const MemoListPane = ({
   onCopyMemoToWeChat,
   onMoveSelectedMemos,
   onPinSelectedMemos,
-  onCopyIds,
   onExportSelectedMemos,
   onDeleteSelectedMemos,
   onEmptyTrash,
@@ -218,7 +216,6 @@ export const MemoListPane = ({
   onCopyMemoToWeChat: (memoId: string) => Promise<MemoWeChatCopyResult>;
   onMoveSelectedMemos: (notebookId: string) => void;
   onPinSelectedMemos: (pinned: boolean) => void;
-  onCopyIds: () => void;
   onExportSelectedMemos: () => void;
   onDeleteSelectedMemos: () => void;
   onEmptyTrash: () => void;
@@ -258,7 +255,7 @@ export const MemoListPane = ({
   const [memoContextMenu, setMemoContextMenu] = useState<MemoContextMenuState | null>(null);
   const [mobileMemoActionsMemo, setMobileMemoActionsMemo] = useState<MemoSummary | null>(null);
   const activeMemoActionsTarget = memoContextMenu?.memo ?? mobileMemoActionsMemo;
-  const contextShareMemoId = selectionMode ? undefined : activeMemoActionsTarget?.id;
+  const contextShareMemoId = activeMemoActionsTarget?.id;
   const contextShareQuery = useQuery({
     queryKey: memoShareQueryKey(contextShareMemoId ?? ""),
     queryFn: () => {
@@ -273,9 +270,7 @@ export const MemoListPane = ({
   const [showCompactDescription, setShowCompactDescription] = useState(readCompactMemoDescriptionPreference);
   const [lastSelectedMemoId, setLastSelectedMemoId] = useState<string | null>(null);
   const [moveTargetNotebookId, setMoveTargetNotebookId] = useState("");
-  const { notice: memoIdCopyNotice, copyId, clearNotice } = useIdCopyNotice();
-  const idCopyTarget = activeMemoActionsTarget?.id ??
-    (memoIdCopyNotice?.status === "copied" ? memoIdCopyNotice.id : null);
+  const [memoIdCopyNotice, setMemoIdCopyNotice] = useState<{ status: "copied" | "error"; id: string } | null>(null);
   const [wechatCopyNotice, setWechatCopyNotice] = useState<"copied" | "error" | null>(null);
   const [wechatCopyError, setWechatCopyError] = useState<string | null>(null);
   const [wechatCopyPending, setWechatCopyPending] = useState(false);
@@ -445,7 +440,9 @@ export const MemoListPane = ({
 
   const handleCopyContextMemoId = async (memo: MemoSummary) => {
     if (isLocalMemoId(memo.id)) return;
-    await copyId(memo.id, getMemoDisplayTitle(memo.title, t("common.untitledMemo")));
+    const copied = await copyTextToClipboard(memo.id);
+    setMemoIdCopyNotice({ status: copied ? "copied" : "error", id: memo.id });
+    window.setTimeout(() => setMemoIdCopyNotice(null), copied ? 2200 : 3000);
   };
 
   const handleCopyContextMemoToWeChat = async (memo: MemoSummary) => {
@@ -493,7 +490,6 @@ export const MemoListPane = ({
   const activeMemoActionGroups = activeMemoActionsTarget
     ? buildMemoActionGroups({
       memo: activeMemoActionsTarget,
-      selection: selectionMode ? { count: selectedMemoIds.size, onCopyIds } : undefined,
       view,
       isPinning,
       canCreateMemo,
@@ -583,26 +579,34 @@ export const MemoListPane = ({
   };
 
   const openMemoContextMenuAt = (memo: MemoSummary, clientX: number, clientY: number) => {
-    clearNotice();
     setMobileMemoActionsMemo(null);
     setMemoContextMenu({ memo, x: clientX, y: clientY });
   };
 
   const handleOpenMemoContextMenu = (memo: MemoSummary, event: MouseEvent<HTMLElement>) => {
-    if (selectionMode && !selectedMemoIds.has(memo.id)) handleToggleMemo(memo.id, event);
     openMemoContextMenuAt(memo, event.clientX, event.clientY);
+  };
+
+  const handleOpenSelectionContextMenu = (memo: MemoSummary, event: MouseEvent<HTMLElement>) => {
+    if (!isDesktopViewport()) return;
+    if (!selectedMemoIds.has(memo.id)) handleToggleMemo(memo.id, event);
+    event.preventDefault();
+    setMemoContextMenu(null);
+  };
+
+  const handleOpenSelectionKeyboardContextMenu = (memo: MemoSummary) => {
+    if (!isDesktopViewport()) return;
+    if (!selectedMemoIds.has(memo.id)) handleToggleMemo(memo.id);
+    setMemoContextMenu(null);
   };
 
   const handleOpenMemoKeyboardContextMenu = (memo: MemoSummary, target: HTMLElement) => {
     if (!isDesktopViewport()) {
-      if (selectionMode) return;
-      clearNotice();
       setMemoContextMenu(null);
       setMobileListActionsOpen(false);
       setMobileMemoActionsMemo(memo);
       return;
     }
-    if (selectionMode && !selectedMemoIds.has(memo.id)) handleToggleMemo(memo.id);
     const rect = target.getBoundingClientRect();
     openMemoContextMenuAt(
       memo,
@@ -793,7 +797,6 @@ export const MemoListPane = ({
                     <MemoCard
                       memo={memo}
                       selected={memo.id === selectedMemoId}
-                      idCopyTarget={idCopyTarget === memo.id}
                       checked={selectedMemoIds.has(memo.id)}
                       dragMemoIds={selectedMemoIds.has(memo.id) ? Array.from(selectedMemoIds) : [memo.id]}
                       isLast={virtualRow.index === memos.length - 1}
@@ -814,6 +817,8 @@ export const MemoListPane = ({
                       onRestore={() => onRestoreMemo(memo.id)}
                       onDelete={() => onDeleteMemo(memo.id)}
                       onOpenContextMenu={(event) => handleOpenMemoContextMenu(memo, event)}
+                      onOpenSelectionContextMenu={(event) => handleOpenSelectionContextMenu(memo, event)}
+                      onOpenSelectionKeyboardContextMenu={() => handleOpenSelectionKeyboardContextMenu(memo)}
                       onOpenKeyboardContextMenu={(target) => handleOpenMemoKeyboardContextMenu(memo, target)}
                       onToggle={(event) => handleToggleMemo(memo.id, event)}
                     />
@@ -839,11 +844,8 @@ export const MemoListPane = ({
       />
 
       {memoIdCopyNotice && (
-        <ClipboardCopyNotice status={memoIdCopyNotice.status} showFullText>
-          {t(memoIdCopyNotice.status === "copied" ? "editor.noteIdCopied" : "editor.noteIdCopyFailed", {
-            id: memoIdCopyNotice.id,
-            name: memoIdCopyNotice.name,
-          })}
+        <ClipboardCopyNotice status={memoIdCopyNotice.status}>
+          {t(memoIdCopyNotice.status === "copied" ? "editor.noteIdCopied" : "editor.noteIdCopyFailed", { id: memoIdCopyNotice.id })}
         </ClipboardCopyNotice>
       )}
 
@@ -861,8 +863,6 @@ export const MemoListPane = ({
 
       {selectionMode && (
         <MobileSelectionActionBar
-          canCopyIds={selectedMemoIds.size > 0}
-          onCopyIds={onCopyIds}
           canDelete={selectedMemoIds.size > 0 && !isDeleting}
           canMove={selectedMemoIds.size > 0 && view !== "trash" && notebooks.length > 0 && !isMoving}
           deleteTitle={selectionDeleteTitle}

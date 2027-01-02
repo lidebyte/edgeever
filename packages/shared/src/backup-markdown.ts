@@ -15,21 +15,18 @@ export const sanitizeExportPathSegment = (value: string, fallback: string) => {
   return WINDOWS_RESERVED_NAME.test(safeValue) ? `_${safeValue}` : safeValue;
 };
 
-export const uniqueExportName = (candidate: string, usedNames: Set<string>, preserveExtension = false) => {
+export const uniqueExportName = (candidate: string, usedNames: Set<string>) => {
   if (!usedNames.has(candidate.toLocaleLowerCase())) {
     usedNames.add(candidate.toLocaleLowerCase());
     return candidate;
   }
 
-  const dot = preserveExtension ? candidate.lastIndexOf(".") : -1;
-  const extension = dot > 0 ? candidate.slice(dot) : "";
-  const stem = candidate.slice(0, candidate.length - extension.length);
   let suffix = 2;
-  while (usedNames.has(`${stem} (${suffix})${extension}`.toLocaleLowerCase())) {
+  while (usedNames.has(`${candidate} (${suffix})`.toLocaleLowerCase())) {
     suffix += 1;
   }
 
-  const unique = `${stem} (${suffix})${extension}`;
+  const unique = `${candidate} (${suffix})`;
   usedNames.add(unique.toLocaleLowerCase());
   return unique;
 };

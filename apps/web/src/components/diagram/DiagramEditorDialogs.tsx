@@ -4,7 +4,6 @@ import { DiagramImagePreview, type DiagramImage } from "@/components/DiagramImag
 import { AppConfirmDialog } from "@/components/dialogs/ConfirmDialogs";
 import { RevisionHistoryDialog } from "@/components/dialogs/RevisionHistoryDialog";
 import { ShareMemoDialog } from "@/components/dialogs/ShareMemoDialog";
-import type { IdCopyNotice } from "@/components/useIdCopyNotice";
 import type { EdgeEverRepository } from "@/lib/repository";
 
 type DiagramEditorDialogsProps = {
@@ -15,7 +14,7 @@ type DiagramEditorDialogsProps = {
   confirmDiscardOpen: boolean;
   historyOpen: boolean;
   shareOpen: boolean;
-  memoIdCopyNotice: IdCopyNotice | null;
+  memoIdCopyNotice: "copied" | "error" | null;
   onCloseImagePreview: () => void;
   onCancelDiscard: () => void;
   onConfirmDiscard: () => void;
@@ -64,12 +63,9 @@ export const DiagramEditorDialogs = ({
       />
     ) : null}
     <ShareMemoDialog memoId={memo.id} open={shareOpen} onOpenChange={onShareOpenChange} />
-    {memoIdCopyNotice?.id === memo.id ? (
-      <ClipboardCopyNotice status={memoIdCopyNotice.status} showFullText>
-        {t(memoIdCopyNotice.status === "copied" ? "editor.noteIdCopied" : "editor.noteIdCopyFailed", {
-          id: memoIdCopyNotice.id,
-          name: memoIdCopyNotice.name,
-        })}
+    {memoIdCopyNotice ? (
+      <ClipboardCopyNotice status={memoIdCopyNotice}>
+        {t(memoIdCopyNotice === "copied" ? "editor.noteIdCopied" : "editor.noteIdCopyFailed", { id: memo.id })}
       </ClipboardCopyNotice>
     ) : null}
   </>

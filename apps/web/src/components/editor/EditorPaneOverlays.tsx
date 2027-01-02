@@ -6,7 +6,6 @@ import { docToMarkdown, type MemoDetail, type TiptapDoc } from "@edgeever/shared
 import { ClipboardCopyNotice } from "@/components/ClipboardCopyNotice";
 import { DeferredToolLoading } from "@/components/DeferredToolLoading";
 import { Button } from "@/components/ui/button";
-import type { IdCopyNotice } from "@/components/useIdCopyNotice";
 import { AI_ASSISTANT_LAUNCHER_POSITION } from "@/lib/ai-assistant-launcher";
 import { formatShortcutBinding, type ShortcutSettings } from "@/lib/app-helpers";
 import { normalizeWheelDelta } from "@/lib/editor-outline";
@@ -83,7 +82,7 @@ export type EditorPaneOverlaysProps = {
   onCloseResourceDialog: () => void;
   onResourceRename: () => void;
   onResourceDelete: () => void;
-  memoIdCopyNotice: IdCopyNotice | null;
+  memoIdCopyNotice: { id: string; status: "copied" | "error" } | null;
   markdownCopyNotice: "copied" | "error" | null;
   resourceCopyNotice: "copied" | "error" | null;
   wechatCopyState: WechatCopyState;
@@ -237,12 +236,9 @@ export const EditorPaneOverlays = ({
         </Suspense>
       )}
 
-      {memoIdCopyNotice?.id === memo.id && (
-        <ClipboardCopyNotice status={memoIdCopyNotice.status} showFullText>
-          {t(memoIdCopyNotice.status === "copied" ? "editor.noteIdCopied" : "editor.noteIdCopyFailed", {
-            id: memoIdCopyNotice.id,
-            name: memoIdCopyNotice.name,
-          })}
+      {memoIdCopyNotice && (
+        <ClipboardCopyNotice status={memoIdCopyNotice.status}>
+          {t(memoIdCopyNotice.status === "copied" ? "editor.noteIdCopied" : "editor.noteIdCopyFailed", { id: memoIdCopyNotice.id })}
         </ClipboardCopyNotice>
       )}
 

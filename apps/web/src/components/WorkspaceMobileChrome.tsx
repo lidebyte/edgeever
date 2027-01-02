@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/drawer";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { useIdCopyNotice } from "./useIdCopyNotice";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { buildNotebookActions } from "@/lib/notebook-actions";
 import { api, getConfiguredDesktopApiBaseUrl } from "@/lib/api";
 import { useDeployedUpdateNotice } from "@/hooks/useDeployedUpdateNotice";
@@ -88,7 +88,6 @@ export const MobileBottomNav = ({
 }) => {
   const { t } = useTranslation();
   const { unseen: deployedUpdateUnseen } = useDeployedUpdateNotice();
-  const createDisabled = !canCreateMemo || isCreating;
   const createMemoLabel = !canCreateMemo ? t("nav.createDisabled") : isCreating ? t("nav.creating") : t("nav.createMemo");
 
   return (
@@ -101,17 +100,13 @@ export const MobileBottomNav = ({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
-              className={cn(
-                "mx-auto -mt-4 flex h-mobile-fab w-mobile-fab items-center justify-center rounded-full border-4 border-card bg-clip-padding transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20",
-                createDisabled
-                  ? "cursor-not-allowed bg-slate-200 text-slate-400"
-                  : "edgeever-create-memo-icon shadow-[0_6px_14px_rgb(var(--edgeever-theme-create-memo-button-rgb,var(--brand-green-rgb))/0.24)] hover:scale-[1.03] active:scale-[0.97]"
-              )}
+              className="flex h-mobile-touch flex-col items-center justify-center gap-0.5 rounded-md text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-50"
               type="button"
               aria-label={createMemoLabel}
-              disabled={createDisabled}
+              disabled={!canCreateMemo || isCreating}
             >
-              <Plus className="h-6 w-6" strokeWidth={2.25} aria-hidden="true" />
+              <Plus className="h-5 w-5" />
+              <span>{t("nav.createMemo")}</span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="center" side="top" sideOffset={8} className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-60 overflow-y-auto">
@@ -158,7 +153,7 @@ export const MobileNotebookPicker = ({
   const [notebookSearch, setNotebookSearch] = useState("");
   const [shareNotebook, setShareNotebook] = useState<{ id: string; name: string } | null>(null);
   const [actionsNotebookId, setActionsNotebookId] = useState<string | null>(null);
-  const { notice: idCopyNotice, copyId, clearNotice } = useIdCopyNotice();
+  const [idCopyNotice, setIdCopyNotice] = useState<{ id: string; status: "copied" | "error" } | null>(null);
   const openNotebookActionsIdRef = useRef<string | null>(null);
   const notebookSharesQuery = useQuery({
     queryKey: ["notebook-shares", getConfiguredDesktopApiBaseUrl(), userId],
@@ -171,6 +166,16 @@ export const MobileNotebookPicker = ({
     [notebookSharesQuery.data],
   );
 
+  useEffect(() => {
+    if (!idCopyNotice) return;
+    const timer = window.setTimeout(() => setIdCopyNotice(null), idCopyNotice.status === "copied" ? 2200 : 3000);
+    return () => window.clearTimeout(timer);
+  }, [idCopyNotice]);
+
+  const handleCopyNotebookId = async (notebookId: string) => {
+    const copied = await copyTextToClipboard(notebookId);
+    setIdCopyNotice({ id: notebookId, status: copied ? "copied" : "error" });
+  };
   const tree = useMemo(() => buildNotebookTree(notebooks), [notebooks]);
   const filteredTree = useMemo(() => filterNotebookTree(tree, notebookSearch), [notebookSearch, tree]);
   const selectedAncestorIds = useMemo(
@@ -195,7 +200,6 @@ export const MobileNotebookPicker = ({
   }, [notebookSearch]);
 
   const handleActionsNotebookIdChange = (notebookId: string | null) => {
-    if (notebookId) clearNotice();
     openNotebookActionsIdRef.current = notebookId;
     setActionsNotebookId(notebookId);
   };
@@ -337,8 +341,7 @@ export const MobileNotebookPicker = ({
                   onToggleAllNotes={onToggleAllNotes}
                   onDeleteNotebook={onDeleteNotebook}
                   onActionsNotebookIdChange={handleActionsNotebookIdChange}
-                  copiedNotebookId={idCopyNotice?.status === "copied" ? idCopyNotice.id : null}
-                  onCopyNotebookId={copyId}
+                  onCopyNotebookId={handleCopyNotebookId}
                 />
               ))}
             </>
@@ -378,8 +381,8 @@ export const MobileNotebookPicker = ({
         </Suspense>
       )}
       {idCopyNotice && (
-        <ClipboardCopyNotice status={idCopyNotice.status} showFullText>
-          {t(idCopyNotice.status === "copied" ? "notebookTree.idCopied" : "notebookTree.idCopyFailed", { name: idCopyNotice.name, id: idCopyNotice.id })}
+        <ClipboardCopyNotice status={idCopyNotice.status}>
+          {t(idCopyNotice.status === "copied" ? "notebookTree.idCopied" : "notebookTree.idCopyFailed", { id: idCopyNotice.id })}
         </ClipboardCopyNotice>
       )}
     </>
@@ -406,7 +409,6 @@ const MobileNotebookPickerItem = ({
   onToggleAllNotes,
   onDeleteNotebook,
   onActionsNotebookIdChange,
-  copiedNotebookId,
   onCopyNotebookId,
 }: {
   node: NotebookNode;
@@ -428,14 +430,12 @@ const MobileNotebookPickerItem = ({
   onToggleAllNotes: (notebook: Notebook) => void;
   onDeleteNotebook: (notebook: Notebook) => void;
   onActionsNotebookIdChange: (notebookId: string | null) => void;
-  copiedNotebookId: string | null;
-  onCopyNotebookId: (notebookId: string, name: string) => void;
+  onCopyNotebookId: (notebookId: string) => void;
 }) => {
   const { t } = useTranslation();
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const actionsContentRef = useRef<HTMLDivElement>(null);
   const actionsOpen = actionsNotebookId === node.id;
-  const copyTarget = actionsOpen || copiedNotebookId === node.id;
   const selected = node.id === selectedNotebookId;
   const hasChildren = node.children.length > 0;
   const expanded = searchActive || expandedNotebookIds.has(node.id);
@@ -446,7 +446,7 @@ const MobileNotebookPickerItem = ({
     onCreateNotebook,
     onImportMarkdown,
     onRenameNotebook,
-    onCopyNotebookId: (id) => onCopyNotebookId(id, node.name),
+    onCopyNotebookId,
     onEditNotebookAppearance,
     onToggleAllNotes,
     onShare: () => onShare({ id: node.id, name: node.name }),
@@ -474,10 +474,8 @@ const MobileNotebookPickerItem = ({
     <div>
       <div
         data-mobile-notebook-id={node.id}
-        data-id-copy-target={copyTarget || undefined}
         className={cn(
           "flex h-12 w-full items-center gap-3 rounded-md px-3 text-left text-sm transition",
-          copyTarget && "ring-1 ring-inset ring-slate-500",
           selected
             ? "bg-slate-100 font-semibold text-black dark:text-slate-950"
             : "text-slate-800 hover:bg-slate-50"
@@ -601,7 +599,6 @@ const MobileNotebookPickerItem = ({
               onToggleAllNotes={onToggleAllNotes}
               onDeleteNotebook={onDeleteNotebook}
               onActionsNotebookIdChange={onActionsNotebookIdChange}
-              copiedNotebookId={copiedNotebookId}
               onCopyNotebookId={onCopyNotebookId}
             />
           ))}

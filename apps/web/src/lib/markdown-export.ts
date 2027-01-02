@@ -116,8 +116,7 @@ export const writeMarkdownExport = async (
           const fallbackName = `${resource.kind}-${resource.id}.${getExportResourceExtension(resource)}`;
           const resourceName = uniqueExportName(
             sanitizeExportPathSegment(resource.filename || fallbackName, fallbackName),
-            usedResourceNames,
-            true
+            usedResourceNames
           );
           const relativePath = `${assetDirectory}/${resourceName}`;
           const file = new ZipPassThrough(`${notebookPath}/${relativePath}`);

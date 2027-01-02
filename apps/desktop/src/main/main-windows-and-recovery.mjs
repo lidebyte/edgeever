@@ -495,8 +495,7 @@ export const createMainWindowsController = ({
       height: state.height,
       x: state.x,
       y: state.y,
-      // Keep the rich-text editing toolbar available at the Linux window minimum.
-      minWidth: process.platform === "linux" ? 640 : 960,
+      minWidth: 960,
       minHeight: 640,
       show,
       ...desktopWindowTitleBarOptions(process.platform, { dark: Boolean(nativeTheme?.shouldUseDarkColors) }),
